@@ -134,6 +134,7 @@ function setupView() {
   ${k === 'drill' ? `<div class="field"><span>Rest</span>${segm('range', s.range, [['leicht', '2 bis 40'], ['mittel', '41 bis 100'], ['schwer', '101 bis 170'], ['alle', 'Alle']])}</div><div class="field"><span>Runden</span>${segm('rounds', s.rounds, [5, 10, 20].map(n => [n, n]))}</div>` : ''}
   <div class="field"><span>Wer spielt? Reihenfolge wie angetippt</span><div class="row wrap">${active().map(p => { const i = s.players.indexOf(p.id); return `<button class="chip" data-a="pick" data-id="${esc(p.id)}" ${press(i >= 0)}>${i >= 0 && s.players.length > 1 ? i + 1 + '. ' : ''}${esc(p.name)}</button>`; }).join('')}<button class="chip" data-a="addp">+ Neues Profil</button></div></div>
   <div class="field"><span>Gegen Bots</span><div class="row wrap">${BOTS.map(b => { const i = s.players.indexOf(b.id); return `<button class="chip" data-a="pick" data-id="${b.id}" ${press(i >= 0)}>${i >= 0 && s.players.length > 1 ? i + 1 + '. ' : ''}${esc(b.name.slice(4))}${b.avg ? ', ' + b.avg : ''}</button>`; }).join('')}</div><p class="small dim">${s.players.includes('bot-me') ? botInfo(s) : 'Die Zahl ist der ungefähre Average. „Angepasst“ spielt etwa so stark wie du.'}</p></div>
+  ${s.players.length === 2 ? `<div class="field"><span>Direkter Vergleich</span>${duelBox(...s.players)}</div>` : ''}
   ${s.players.some(p => !isBot(p)) ? `<div class="field"><span>Womit wird geworfen?</span>${s.players.filter(p => !isBot(p)).map(id => `<label class="row" style="margin-bottom:8px"><span style="flex:0 0 35%;overflow:hidden;text-overflow:ellipsis">${esc(pname(id))}</span><select id="gear-${esc(id)}" data-gear="${esc(id)}">${setsOn().map(x => `<option value="${esc(x.id)}" ${gear(id) === x.id ? 'selected' : ''}>${esc(x.name)}${x.weight ? ', ' + nf(x.weight, x.weight % 1 ? 1 : 0) + ' g' : ''}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
   <button class="go" style="width:100%;min-height:58px;font-size:20px" data-a="start" ${s.players.some(p => !isBot(p)) ? '' : 'disabled'}>Los geht’s</button>`;
 }
@@ -152,6 +153,30 @@ function begin(mode, cfg, pl) { const t = Date.now(); if (pl.some(isBot)) cfg = 
 
 /* Spielansicht */
 const MARK = ['', '╱', '✕', '●'];
+// Direkter Vergleich: nur fertig gespielte Spiele, in denen genau diese beiden gegeneinander angetreten sind. Neueste zuerst.
+function duel(a, b, from = 0) {
+  const r = { n: 0, a: 0, b: 0, draw: 0, seq: [], modes: {}, av: [[0, 0], [0, 0]] };
+  for (const g of games()) {
+    if (g.players.length !== 2 || g.start < from || !g.players.includes(a) || !g.players.includes(b)) continue;
+    const S = R(g); if (!S.over) continue;
+    const w = S.winner == null ? 'draw' : g.players[S.winner] === a ? 'a' : 'b', m = r.modes[modeKey(g)] || (r.modes[modeKey(g)] = { a: 0, b: 0, draw: 0 });
+    r.n++; r[w]++; m[w]++; r.seq.push(w);
+    if (g.mode === 'x01') for (const v of S.visits) { const t = r.av[g.players[v.p] === a ? 0 : 1]; t[0] += v.darts.length; t[1] += v.scored; }
+  }
+  return r;
+}
+const plays = n => n === 1 ? '1 Spiel' : n + ' Spiele';
+function duelBox(a, b, tap = false, from = 0) {
+  const d = duel(a, b, from), t = tap ? 'button' : 'div';
+  return `<${t} class="duel" ${tap ? `data-a="duel" data-x="${esc(a)}" data-y="${esc(b)}"` : ''}><span>${esc(pname(a))}</span><b>${d.a} : ${d.b}</b><span>${esc(pname(b))}</span><small>${d.n ? plays(d.n) + ' gegeneinander' + (d.draw ? `, ${d.draw} unentschieden` : '') : 'Noch kein Spiel gegeneinander'}</small></${t}>`;
+}
+function duelDlg(a, b) {
+  const from = fromOf(V.range), d = duel(a, b, from), A = pname(a), B = pname(b); let best = { a: 0, b: 0 }, run = 0, prev = '';
+  for (const w of d.seq) { run = w === prev ? run + 1 : 1; prev = w; if (w !== 'draw') best[w] = Math.max(best[w], run); }
+  const av = i => nf(d.av[i][0] ? d.av[i][1] / d.av[i][0] * 3 : null), pc = x => Math.round(x / d.n * 100) + ' %';
+  const rows = [['Siege', d.a, d.b], ['Siegquote', pc(d.a), pc(d.b)], ['Average in 501 und Co', av(0), av(1)], ['Längste Siegesserie', best.a, best.b], ...Object.entries(d.modes).map(([k, m]) => ['Siege ' + MODE_NAMES[k], m.a, m.b])];
+  openDlg(`<h3>${esc(A)} gegen ${esc(B)}</h3>${duelBox(a, b, false, from)}<table><tr><th></th><th>${esc(A)}</th><th>${esc(B)}</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table><p class="dim">Letzte Spiele, neuestes zuerst: ${d.seq.slice(0, 5).map(w => w === 'draw' ? 'unentschieden' : esc(w === 'a' ? A : B)).join(', ')}</p><div class="row"><button class="go grow" data-a="close">Schließen</button></div>`);
+}
 function gameTop(g) {
   const S = R(g), n = g.players.length, cur = S.cur, h = hint(g, S), over = isOver(g);
   const last = i => S.visits.filter(v => v.p === i && !v.open).at(-1);
@@ -168,7 +193,7 @@ function gameTop(g) {
 function overBox(g, S) {
   const w = S.winner, solo = g.players.length === 1;
   const line = i => g.mode === 'x01' || g.mode === 'free' ? 'Ø ' + nf(avgOf(S, i)) : g.mode === 'bob' ? S.P[i].score + ' Punkte' : g.mode === 'drill' ? S.P[i].wins + ' von ' + g.cfg.rounds + ' gecheckt' : S.visits.filter(v => v.p === i).reduce((a, v) => a + v.darts.length, 0) + ' Darts';
-  return `<div class="pl" style="opacity:1;background:var(--green);flex:none"><h2 style="margin:0 0 6px">${!S.over ? 'Beendet' : solo ? 'Geschafft' : w == null ? 'Unentschieden' : esc(pname(g.players[w])) + ' gewinnt'}</h2>${g.players.map((p, i) => `<div class="row sp"><span>${esc(pname(p))}</span><b>${line(i)}</b></div>`).join('')}</div>
+  return `<div class="pl" style="opacity:1;background:var(--green);flex:none"><h2 style="margin:0 0 6px">${!S.over ? 'Beendet' : solo ? 'Geschafft' : w == null ? 'Unentschieden' : esc(pname(g.players[w])) + ' gewinnt'}</h2>${g.players.map((p, i) => `<div class="row sp"><span>${esc(pname(p))}</span><b>${line(i)}</b></div>`).join('')}${g.players.length === 2 ? duelBox(...g.players) : ''}</div>
   <div class="row"><button class="go grow" data-a="again">${solo ? 'Nochmal' : 'Revanche'}</button><button class="grow" data-a="gdetail">Details</button></div><button class="quiet" data-a="undo">Letzten Dart zurücknehmen</button>`;
 }
 function pad(aim, extra = true) {
@@ -297,11 +322,10 @@ function statsView() {
     V.chart = Object.entries(s.days).filter(([, d]) => d.avgDarts).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-30).map(([k, d]) => [k, d.avgPoints / d.avgDarts * 3]);
   }
   if (used.length > 1 || (used.length && used[0][0] !== 'none')) body += `<h2>Deine Darts im Vergleich</h2><table><tr><th>Set</th><th>Average</th><th>Triple</th><th>Darts</th></tr>${used.map(([k, x]) => `<tr><td>${esc(k === 'none' ? 'Nicht zugeordnet' : sname(k))}</td><td>${isAvg ? nf(x.avg) : '–'}</td><td>${pct(Object.entries(x.seg).reduce((a, [f, n]) => a + (f.endsWith('|3') ? n : 0), 0) / x.darts)}</td><td>${x.darts}</td></tr>`).join('')}</table>`;
-  const duel = {};
-  for (const g of sel) if (g.players.length > 1 && g.start >= from && R(g).over && R(g).winner != null) for (const o of g.players) if (o !== id) { const d = duel[o] || (duel[o] = [0, 0]), w = g.players[R(g).winner]; if (w === id) d[0]++; else if (w === o) d[1]++; }
-  if (Object.keys(duel).length) body += `<h2>Gegen andere</h2><table><tr><th>Gegner</th><th>Siege</th><th>Niederlagen</th></tr>${Object.entries(duel).map(([o, d]) => `<tr><td>${esc(pname(o))}</td><td>${d[0]}</td><td>${d[1]}</td></tr>`).join('')}</table>`;
+  const foes = [...new Set(all.filter(g => g.players.length === 2 && g.start >= from && R(g).over).map(g => g.players.find(p => p !== id)))];
+  const duels = foes.length ? `<h2>Direkte Duelle</h2><p class="small dim">Tippe ein Duell an, um mehr zu sehen.</p>${foes.map(o => duelBox(id, o, true, from)).join('')}` : '';
   return `<div class="row sp"><h1>Statistik</h1>${sync()}</div><div class="row" style="margin:14px 0"><select id="who" aria-label="Profil">${active().map(p => `<option value="${esc(p.id)}" ${p.id === id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><select id="range" aria-label="Zeitraum">${Object.entries(RANGE).map(([k, t]) => `<option value="${k}" ${k === V.range ? 'selected' : ''}>${t}</option>`).join('')}</select></div><select id="setF" aria-label="Darts" style="margin-bottom:14px"><option value="all">Mit allen Darts</option>${[...sets().map(x => [x.id, x.name]), ['none', 'Nicht zugeordnet']].map(([k, t]) => `<option value="${esc(k)}" ${k === V.set ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-  <div class="row small dim" style="display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;padding:0 14px;text-align:right;gap:0"><span style="text-align:left">Modus antippen für Details</span><span>Average</span><span>Darts</span></div><table class="av">${rows}</table><h2>${esc(title)}</h2>${body}`;
+  <div class="row small dim" style="display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;padding:0 14px;text-align:right;gap:0"><span style="text-align:left">Modus antippen für Details</span><span>Average</span><span>Darts</span></div><table class="av">${rows}</table>${duels}<h2>${esc(title)}</h2>${body}`;
 }
 function training(k, l, id) {
   const from = fromOf(V.range), L = l.filter(g => g.start >= from), all = L.map(g => ({ g, S: R(g), i: g.players.indexOf(id) })), vis = r => r.S.visits.filter(v => v.p === r.i).map(v => V.set === 'all' ? v : { ...v, darts: v.darts.filter(d => (d.set || 'none') === V.set) }).filter(v => v.darts.length), rs = all.filter(r => vis(r).length), nd = r => vis(r).reduce((a, v) => a + v.darts.length, 0);
@@ -414,7 +438,7 @@ const A = {
   who: () => openDlg(`<h3>Wer bist du gerade?</h3><div class="row wrap">${active().map(p => `<button class="chip" data-a="iam" data-id="${esc(p.id)}" ${press(p.id === me())}>${esc(p.name)}</button>`).join('')}<button class="chip" data-a="newp">+ Neues Profil</button></div>`, { iam(e) { prefs.me = e.dataset.id; if (prefs.setup) prefs.setup.players = [prefs.me]; savePrefs(); closeDlg(); render(); }, newp() { editPlayer(null); } }),
   set(e) { const { k, v } = e.dataset; V.setup[k] = isNaN(v) ? v : +v; render(); },
   pick(e) { const l = V.setup.players, i = l.indexOf(e.dataset.id); if (i < 0) l.push(e.dataset.id); else l.splice(i, 1); render(); },
-  open(e) { V.gid = e.dataset.id; V.mult = 1; go('game'); }, detail(e) { V.gid = e.dataset.id; go('detail'); }, gdetail: () => go('detail'),
+  open(e) { V.gid = e.dataset.id; V.mult = 1; go('game'); }, detail(e) { V.gid = e.dataset.id; go('detail'); }, gdetail: () => go('detail'), duel(e) { duelDlg(e.dataset.x, e.dataset.y); },
   mult(e) { const m = +e.dataset.m; V.mult = V.mult === m ? 1 : m; $('#pad').innerHTML = padArea(game(V.gid)); },
   hit(e) { const n = +e.dataset.n; n === 50 ? throwDart(25, 2) : n === 25 ? throwDart(25, 1) : n === 0 ? throwDart(0, 1) : throwDart(n, V.mult); },
   undo, dart(e) { editDart(e.dataset.id || V.gid, +e.dataset.i); }, swap: () => swapPlayer(V.gid), whoNow: e => pickPlayer(V.gid, +e.dataset.i), gearNow: e => pickSet(V.gid, false, +e.dataset.i), setLater: () => pickSet(V.gid, true), editSet: e => editSet(e.dataset.id), addSet: () => editSet(null), trash: () => trash(V.gid),

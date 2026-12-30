@@ -56,6 +56,8 @@ body.play main{height:100%;display:flex;flex-direction:column;gap:8px;padding:ca
 .pl{flex:1 0 148px;background:var(--card);border-radius:12px;padding:8px 10px;border:2px solid transparent;display:flex;flex-direction:column}
 .pl.on{border-color:var(--sisal)}.pl:not(.on){opacity:.72}
 .pl .who{display:flex;gap:6px;flex-wrap:wrap}
+.duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px 12px;width:100%;text-align:center;background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 8px;font-weight:400}.duel>span{overflow-wrap:anywhere}.duel>b{font:700 30px/1 'Barlow Condensed',Barlow,sans-serif;white-space:nowrap}.duel>small{grid-column:1/-1;font-size:14px;color:var(--dim)}
+.pl .duel{background:rgba(0,0,0,.2);margin:10px 0 0}.pl .duel small{color:inherit}
 .pl .who b{align-self:center;font-weight:600;line-height:38px}
 .pl .who button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:1.2;background:#0004;border:1px solid var(--line);border-radius:99px;padding:4px 12px;min-height:38px}
 .pl .who .nm{font-weight:600;font-size:16px}
