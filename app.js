@@ -111,7 +111,7 @@ function home() {
   <section class="hero">${board()}<div><button class="chip" data-a="who" style="background:#0004">${esc(P.name)}, wechseln</button>
   <b class="big">${nf(st.avg)}</b><div>${st.avg == null ? 'Dein Average erscheint nach dem ersten Dart' : 'Gesamt-Average mit 3 Darts'}</div>
   <div class="small" style="margin-top:12px">Heute ${d.darts} von ${goal} Darts</div><div class="bar"><i style="width:${Math.min(100, d.darts / goal * 100)}%"></i></div></div></section>
-  ${open.map(g => `<button class="resume" data-a="open" data-id="${esc(g.id)}"><b>Weiterspielen: ${esc(label(g))}</b>${esc(names(g))}, ${g.d.length} Darts</button>`).join('')}
+  ${open.map(g => `<div class="openg"><button class="resume" data-a="open" data-id="${esc(g.id)}"><b>Weiterspielen: ${esc(label(g))}</b>${esc(names(g))}, ${g.d.length} Darts</button><button class="x" data-a="drop" data-id="${esc(g.id)}" aria-label="Angefangenes Spiel entfernen">✕</button></div>`).join('')}
   <div class="modes">${MODES.map(([k, t], i) => `<button class="${i ? '' : 'go'}" data-a="mode" data-k="${k}"><b>${k === 'x01' ? '501' : esc(MODE_NAMES[k])}</b><span>${t}</span></button>`).join('')}</div>`;
 }
 const press = (on) => `aria-pressed="${!!on}"`;
@@ -443,6 +443,11 @@ const A = {
   hit(e) { const n = +e.dataset.n; n === 50 ? throwDart(25, 2) : n === 25 ? throwDart(25, 1) : n === 0 ? throwDart(0, 1) : throwDart(n, V.mult); },
   undo, dart(e) { editDart(e.dataset.id || V.gid, +e.dataset.i); }, swap: () => swapPlayer(V.gid), whoNow: e => pickPlayer(V.gid, +e.dataset.i), gearNow: e => pickSet(V.gid, false, +e.dataset.i), setLater: () => pickSet(V.gid, true), editSet: e => editSet(e.dataset.id), addSet: () => editSet(null), trash: () => trash(V.gid),
   again() { const g = game(V.gid), c = { ...g.cfg }; if (c.seed) c.seed = Math.random() * 1e9 | 0; begin(g.mode, c, [...g.players.slice(1), g.players[0]]); },
+  drop(e) {
+    const id = e.dataset.id, g = game(id), done = t => { closeDlg(); render(); toast(t); };
+    openDlg(`<h3>Angefangenes Spiel entfernen</h3><p class="dim">${esc(label(g))}, ${esc(names(g))}, ${g.d.length} Darts. Sollen die Darts in deiner Statistik bleiben?</p><button class="go" style="width:100%" data-a="fin">Beenden, Darts behalten</button><button style="width:100%;margin-top:8px" data-a="del">Löschen, Darts zählen nicht</button><button class="quiet" style="width:100%;margin-top:8px" data-a="close">Abbrechen</button>`, {
+      fin() { edit(game(id), c => { c.ended = true; }); done('Beendet und gespeichert'); }, del() { edit(game(id), c => { c.del = Date.now(); }); done('In den Papierkorb gelegt'); } });
+  },
   menu() {
     const g = game(V.gid), over = isOver(g), b = (a, t) => `<button style="width:100%;margin-top:8px" data-a="${a}">${t}</button>`;
     openDlg(`<h3>${esc(label(g))}</h3>${g.mode === 'free' ? b('to501', 'Auf 501 wechseln') + b('toPro', 'Auf 501 Pro wechseln') : b('toFree', 'In den freien Modus wechseln')}${over ? '' : b('gear', 'Andere Darts nehmen')}${b('inp', prefs.board ? 'Eingabe über Tasten' : 'Eingabe über Dartscheibe')}${g.d.length ? b('swap', 'Falsches Profil? Tauschen') + (over ? '' : b('fin', 'Beenden und speichern')) + b('del', 'Löschen') : ''}${b('close', 'Schließen')}`, {

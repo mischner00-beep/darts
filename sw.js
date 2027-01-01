@@ -1,5 +1,5 @@
 // Macht die App ohne Internet startfähig. Bei jeder Änderung an den Dateien VERSION erhöhen.
-const VERSION = 'darts-3';
+const VERSION = 'darts-4';
 const FILES = ['./', 'index.html', 'config.js', 'core.js', 'bots.js', 'cloud.js', 'store.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png',
   ...[400, 500, 600].map(w => `fonts/barlow-latin-${w}-normal.woff2`), ...[600, 700].map(w => `fonts/barlow-condensed-latin-${w}-normal.woff2`)];
 addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
